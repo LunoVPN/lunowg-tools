@@ -636,7 +636,7 @@ static void add_if(const char *iface)
 	if (is_awg_on)
 		cmd("lunovpn-go %s", iface);
 	else
-		cmd("ip link add %s type lunovpn", iface);
+		cmd("ip link add %s type amneziawg", iface);
 }
 
 static void del_if(const char *iface)
