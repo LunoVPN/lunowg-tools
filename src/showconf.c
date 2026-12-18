@@ -15,19 +15,25 @@
 
 #include "containers.h"
 #include "encoding.h"
+#include "format.h"
 #include "ipc.h"
 #include "subcommands.h"
+
+static bool hide_values(void)
+{
+	const char *var = getenv("WG_HIDE_KEYS");
+
+	return !(var && !strcmp(var, "never"));
+}
 
 static const char *masked_base64_key(const uint8_t key[static WG_KEY_LEN])
 {
 	static char base64[WG_KEY_LEN_BASE64];
-	const char *var = getenv("WG_HIDE_KEYS");
 
-	if (var && !strcmp(var, "never")) {
-		key_to_base64(base64, key);
-		return base64;
-	}
-	return "(hidden)";
+	if (hide_values())
+		return "(hidden)";
+	key_to_base64(base64, key);
+	return base64;
 }
 
 int showconf_main(int argc, const char *argv[])
@@ -35,6 +41,7 @@ int showconf_main(int argc, const char *argv[])
 	char base64[WG_KEY_LEN_BASE64];
 	struct wgdevice *device = NULL;
 	struct wgpeer *peer;
+	struct wgallowedip *allowedip;
 	FILE *out = NULL;
 	char *out_buf = NULL;
 	size_t out_size = 0;
@@ -106,11 +113,23 @@ int showconf_main(int argc, const char *argv[])
 		if (peer->flags & WGPEER_HAS_AWG) {
 			fprintf(out, "AdvancedSecurity = %s\n", peer->awg ? "on" : "off");
 		}
-		if (peer->first_allowedip)
-			fprintf(out, "AllowedIPs = (hidden)\n");
+		if (peer->first_allowedip) {
+			fprintf(out, "AllowedIPs = ");
+			if (hide_values())
+				fprintf(out, "(hidden)\n");
+			else {
+				for_each_wgallowedip(peer, allowedip)
+					fprintf(out, "%s/%u%s", ip_to_string(allowedip), allowedip->cidr, allowedip->next_allowedip ? ", " : "\n");
+			}
+		}
 
-		if (peer->endpoint.addr.sa_family == AF_INET || peer->endpoint.addr.sa_family == AF_INET6)
-			fprintf(out, "Endpoint = (hidden)\n");
+		if (peer->endpoint.addr.sa_family == AF_INET || peer->endpoint.addr.sa_family == AF_INET6) {
+			fprintf(out, "Endpoint = ");
+			if (hide_values())
+				fprintf(out, "(hidden)\n");
+			else
+				fprintf(out, "%s\n", endpoint_to_string(&peer->endpoint.addr));
+		}
 
 		if (peer->persistent_keepalive_interval)
 			fprintf(out, "PersistentKeepalive = %u\n", peer->persistent_keepalive_interval);
