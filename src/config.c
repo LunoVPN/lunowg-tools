@@ -19,6 +19,7 @@
 #include "ipc.h"
 #include "encoding.h"
 #include "ctype.h"
+#include "type.h"
 
 #define COMMENT_CHAR '#'
 
@@ -286,32 +287,6 @@ static inline bool parse_endpoint(struct sockaddr *endpoint, const char *value)
 	return true;
 }
 
-static inline bool parse_persistent_keepalive(uint16_t *interval, uint32_t *flags, const char *value)
-{
-	unsigned long ret;
-	char *end;
-
-	if (!strcasecmp(value, "off")) {
-		*interval = 0;
-		*flags |= WGPEER_HAS_PERSISTENT_KEEPALIVE_INTERVAL;
-		return true;
-	}
-
-	if (!char_is_digit(value[0]))
-		goto err;
-
-	ret = strtoul(value, &end, 10);
-	if (*end || ret > 65535)
-		goto err;
-
-	*interval = (uint16_t)ret;
-	*flags |= WGPEER_HAS_PERSISTENT_KEEPALIVE_INTERVAL;
-	return true;
-err:
-	fprintf(stderr, "Persistent keepalive interval is neither 0/off nor 1-65535: `%s'\n", value);
-	return false;
-}
-
 static bool validate_netmask(struct wgallowedip *allowedip)
 {
 	uint32_t *ip;
@@ -415,28 +390,6 @@ err:
 	fprintf(stderr, "AllowedIP is not in the correct format: `%s'\n", saved_entry);
 	free(saved_entry);
 	return false;
-}
-
-static inline bool parse_awg_string(char **device_value, const char *name, const char *value) {
-    size_t len = strlen(value);
-	if (!len) {
-		*device_value = NULL;
-		return true;
-	}
-
-    if (len >= MAX_AWG_STRING_LEN) {
-		fprintf(stderr, "Unable to process string for: %s; longer than: %d\n", name, MAX_AWG_STRING_LEN);
-		return false;
-    }
-
-    *device_value = strdup(value);
-
-	if (*device_value == NULL) {
-		perror("strdup");
-		return false;
-	}
-
-    return true;
 }
 
 static inline bool parse_uint16(uint16_t *device_value, const char *name, const char *value) {
@@ -562,41 +515,72 @@ static bool process_line(struct config_ctx *ctx, const char *line)
 			if (ret)
 				ctx->device->flags |= WGDEVICE_HAS_S4;
 		} else if (key_match("H1")) {
-			ret = parse_awg_string(&ctx->device->init_packet_magic_header, "H1", value);
+			ret = u32_range_from_string(&ctx->device->init_header, value);
 			if (ret)
 				ctx->device->flags |= WGDEVICE_HAS_H1;
 		} else if (key_match("H2")) {
-			ret = parse_awg_string(&ctx->device->response_packet_magic_header, "H2", value);
+			ret = u32_range_from_string(&ctx->device->resp_header, value);
 			if (ret)
 				ctx->device->flags |= WGDEVICE_HAS_H2;
 		} else if (key_match("H3")) {
-			ret = parse_awg_string(&ctx->device->underload_packet_magic_header, "H3", value);
+			ret = u32_range_from_string(&ctx->device->cookie_header, value);
 			if (ret)
 				ctx->device->flags |= WGDEVICE_HAS_H3;
 		} else if (key_match("H4")) {
-			ret = parse_awg_string(&ctx->device->transport_packet_magic_header, "H4", value);
+			ret = u32_range_from_string(&ctx->device->transport_header, value);
 			if (ret)
 				ctx->device->flags |= WGDEVICE_HAS_H4;
 		} else if (key_match("I1")) {
-			ret = parse_awg_string(&ctx->device->i1, "I1", value);
-			if (ret)
+			if ((ctx->device->i1 = strdup(value)) != NULL)
 				ctx->device->flags |= WGDEVICE_HAS_I1;
 		} else if (key_match("I2")) {
-			ret = parse_awg_string(&ctx->device->i2, "I2", value);
-			if (ret)
+			if ((ctx->device->i2 = strdup(value)) != NULL)
 				ctx->device->flags |= WGDEVICE_HAS_I2;
 		} else if (key_match("I3")) {
-			ret = parse_awg_string(&ctx->device->i3, "I3", value);
-			if (ret)
+			if ((ctx->device->i3 = strdup(value)) != NULL)
 				ctx->device->flags |= WGDEVICE_HAS_I3;
 		} else if (key_match("I4")) {
-			ret = parse_awg_string(&ctx->device->i4, "I4", value);
-			if (ret)
+			if ((ctx->device->i4 = strdup(value)) != NULL)
 				ctx->device->flags |= WGDEVICE_HAS_I4;
 		} else if (key_match("I5")) {
-			ret = parse_awg_string(&ctx->device->i5, "I5", value);
-			if (ret)
+			if ((ctx->device->i5 = strdup(value)) != NULL)
 				ctx->device->flags |= WGDEVICE_HAS_I5;
+		} else if (key_match("HeaderProtectionKey")) {
+			ret = parse_key(ctx->device->header_protection_key, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_HEADER_PROTECTION_KEY;
+		} else if (key_match("ContentPaddingAddition")) {
+			ret = u16_range_from_string(&ctx->device->content_padding_addition, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_CONTENT_PADDING_ADDITION;
+		} else if (key_match("RekeyAfterTime")) {
+			ret = u16_range_from_string(&ctx->device->rekey_after_time, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_REKEY_AFTER_TIME;
+		} else if (key_match("RekeyTimeout")) {
+			ret = u16_range_from_string(&ctx->device->rekey_timeout, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_REKEY_TIMEOUT;
+		} else if (key_match("RejectAfterTime")) {
+			ret = u16_range_from_string(&ctx->device->reject_after_time, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_REJECT_AFTER_TIME;
+		} else if (key_match("KeepaliveTimeout")) {
+			ret = u16_range_from_string(&ctx->device->keepalive_timeout, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_KEEPALIVE_TIMEOUT;
+		} else if (key_match("MaxHandshakeAttempts")) {
+			ret = u16_range_from_string(&ctx->device->max_handshake_attempts, value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_MAX_HANDSHAKE_ATTEMPTS;
+		} else if (key_match("RandomTrailers")) {
+			ret = parse_bool(&ctx->device->random_trailers, "RandomTrailers", value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_RANDOM_TRAILERS;
+		} else if (key_match("DisableCookies")) {
+			ret = parse_bool(&ctx->device->disable_cookies, "DisableCookies", value);
+			if (ret)
+				ctx->device->flags |= WGDEVICE_HAS_DISABLE_COOKIES;
 		} else {
 			goto error;
 		}
@@ -609,9 +593,11 @@ static bool process_line(struct config_ctx *ctx, const char *line)
 				ctx->last_peer->flags |= WGPEER_HAS_PUBLIC_KEY;
 		} else if (key_match("AllowedIPs"))
 			ret = parse_allowedips(ctx->last_peer, &ctx->last_allowedip, value);
-		else if (key_match("PersistentKeepalive"))
-			ret = parse_persistent_keepalive(&ctx->last_peer->persistent_keepalive_interval, &ctx->last_peer->flags, value);
-		else if (key_match("PresharedKey")) {
+		else if (key_match("PersistentKeepalive")) {
+			ret = u16_range_from_string(&ctx->last_peer->persistent_keepalive_interval, value);
+			if (ret)
+				ctx->last_peer->flags |= WGPEER_HAS_PERSISTENT_KEEPALIVE_INTERVAL;
+		} else if (key_match("PresharedKey")) {
 			ret = parse_key(ctx->last_peer->preshared_key, value);
 			if (ret)
 				ctx->last_peer->flags |= WGPEER_HAS_PRESHARED_KEY;
@@ -843,66 +829,106 @@ struct wgdevice *config_read_cmd(const char *argv[], int argc)
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "h1") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->init_packet_magic_header, "h1", argv[1]))
+			if (!u32_range_from_string(&device->init_header, argv[1]))
 				goto error;
-
 			device->flags |= WGDEVICE_HAS_H1;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "h2") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->response_packet_magic_header, "h2", argv[1]))
+			if (!u32_range_from_string(&device->resp_header, argv[1]))
 				goto error;
-
 			device->flags |= WGDEVICE_HAS_H2;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "h3") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->underload_packet_magic_header, "h3", argv[1]))
+			if (!u32_range_from_string(&device->cookie_header, argv[1]))
 				goto error;
-
 			device->flags |= WGDEVICE_HAS_H3;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "h4") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->transport_packet_magic_header, "h4", argv[1]))
+			if (!u32_range_from_string(&device->transport_header, argv[1]))
 				goto error;
-
 			device->flags |= WGDEVICE_HAS_H4;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "i1") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->i1, "i1", argv[1]))
-				goto error;
-
-			device->flags |= WGDEVICE_HAS_I1;
+			if ((device->i1 = strdup(argv[1])) != NULL)
+				device->flags |= WGDEVICE_HAS_I1;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "i2") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->i2, "i2", argv[1]))
-				goto error;
-
-			device->flags |= WGDEVICE_HAS_I2;
+			if ((device->i2 = strdup(argv[1]))!= NULL)
+				device->flags |= WGDEVICE_HAS_I2;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "i3") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->i3, "i3", argv[1]))
-				goto error;
-
-			device->flags |= WGDEVICE_HAS_I3;
+			if ((device->i3 = strdup(argv[1])) != NULL)
+				device->flags |= WGDEVICE_HAS_I3;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "i4") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->i4, "i4", argv[1]))
-				goto error;
-
-			device->flags |= WGDEVICE_HAS_I4;
+			if ((device->i4 = strdup(argv[1])) != NULL)
+				device->flags |= WGDEVICE_HAS_I4;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "i5") && argc >= 2 && !peer) {
-			if (!parse_awg_string(&device->i5, "i5", argv[1]))
+			if ((device->i5 = strdup(argv[1])) != NULL)
+				device->flags |= WGDEVICE_HAS_I5;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "header-protection-key") && argc >= 2 && !peer) {
+			if (!parse_keyfile(device->header_protection_key, argv[1]))
 				goto error;
-
-			device->flags |= WGDEVICE_HAS_I5;
+			device->flags |= WGDEVICE_HAS_HEADER_PROTECTION_KEY;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "content-padding-addition") && argc >= 2 && !peer) {
+			if (!u16_range_from_string(&device->content_padding_addition, argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_CONTENT_PADDING_ADDITION;  
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "rekey-after-time") && argc >= 2 && !peer) {
+			if (!u16_range_from_string(&device->rekey_after_time, argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_REKEY_AFTER_TIME;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "rekey-timeout") && argc >= 2 && !peer) {
+			if (!u16_range_from_string(&device->rekey_timeout, argv[1]))
+				goto error;	
+			device->flags |= WGDEVICE_HAS_REKEY_TIMEOUT;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "reject-after-time") && argc >= 2 && !peer) {
+			if (!u16_range_from_string(&device->reject_after_time, argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_REJECT_AFTER_TIME;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "keepalive-timeout") && argc >= 2 && !peer) {
+			if (!u16_range_from_string(&device->keepalive_timeout, argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_KEEPALIVE_TIMEOUT;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "max-handshake-attempts") && argc >= 2 && !peer) {
+			if (!u16_range_from_string(&device->max_handshake_attempts, argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_MAX_HANDSHAKE_ATTEMPTS;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "random-trailers") && argc >= 2 && !peer) {
+			if (!parse_bool(&device->random_trailers, "random-trailers", argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_RANDOM_TRAILERS;
+			argv += 2;
+			argc -= 2;
+		} else if (!strcmp(argv[0], "disable-cookies") && argc >= 2 && !peer) {
+			if (!parse_bool(&device->disable_cookies, "disable-cookies", argv[1]))
+				goto error;
+			device->flags |= WGDEVICE_HAS_DISABLE_COOKIES;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "peer") && argc >= 2) {
@@ -945,8 +971,9 @@ struct wgdevice *config_read_cmd(const char *argv[], int argc)
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "persistent-keepalive") && argc >= 2 && peer) {
-			if (!parse_persistent_keepalive(&peer->persistent_keepalive_interval, &peer->flags, argv[1]))
+			if (!u16_range_from_string(&peer->persistent_keepalive_interval, argv[1]))
 				goto error;
+			peer->flags |= WGPEER_HAS_PERSISTENT_KEEPALIVE_INTERVAL;
 			argv += 2;
 			argc -= 2;
 		} else if (!strcmp(argv[0], "preshared-key") && argc >= 2 && peer) {
