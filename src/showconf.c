@@ -17,6 +17,7 @@
 #include "encoding.h"
 #include "ipc.h"
 #include "subcommands.h"
+#include "type.h"
 
 static const char *masked_base64_key(const uint8_t key[static WG_KEY_LEN])
 {
@@ -78,13 +79,13 @@ int showconf_main(int argc, const char *argv[])
 	if (device->flags & WGDEVICE_HAS_S4)
 		fprintf(out, "S4 = %u\n", device->transport_packet_junk_size);
 	if (device->flags & WGDEVICE_HAS_H1)
-		fprintf(out, "H1 = %s\n", device->init_packet_magic_header);
+		fprintf(out, "H1 = %s\n", u32_range_to_string(device->init_header));
 	if (device->flags & WGDEVICE_HAS_H2)
-		fprintf(out, "H2 = %s\n", device->response_packet_magic_header);
+		fprintf(out, "H2 = %s\n", u32_range_to_string(device->resp_header));
 	if (device->flags & WGDEVICE_HAS_H3)
-		fprintf(out, "H3 = %s\n", device->underload_packet_magic_header);
+		fprintf(out, "H3 = %s\n", u32_range_to_string(device->cookie_header));
 	if (device->flags & WGDEVICE_HAS_H4)
-		fprintf(out, "H4 = %s\n", device->transport_packet_magic_header);
+		fprintf(out, "H4 = %s\n", u32_range_to_string(device->transport_header));
 	if (device->flags & WGDEVICE_HAS_I1)
 		fprintf(out, "I1 = %s\n", device->i1);
 	if (device->flags & WGDEVICE_HAS_I2)
@@ -95,6 +96,25 @@ int showconf_main(int argc, const char *argv[])
 		fprintf(out, "I4 = %s\n", device->i4);
 	if (device->flags & WGDEVICE_HAS_I5)
 		fprintf(out, "I5 = %s\n", device->i5);
+	if (device->flags & WGDEVICE_HAS_HEADER_PROTECTION_KEY) {
+		fprintf(out, "HeaderProtectionKey = %s\n", masked_base64_key(device->header_protection_key));
+	}
+	if (device->flags & WGDEVICE_HAS_CONTENT_PADDING_ADDITION)
+		fprintf(out, "ContentPaddingAddition = %s\n", u16_range_to_string(device->content_padding_addition));
+	if (device->flags & WGDEVICE_HAS_REKEY_AFTER_TIME)
+		fprintf(out, "RekeyAfterTime = %s\n", u16_range_to_string(device->rekey_after_time));
+	if (device->flags & WGDEVICE_HAS_REKEY_TIMEOUT)
+		fprintf(out, "RekeyTimeout = %s\n", u16_range_to_string(device->rekey_timeout));
+	if (device->flags & WGDEVICE_HAS_REJECT_AFTER_TIME)
+		fprintf(out, "RejectAfterTime = %s\n", u16_range_to_string(device->reject_after_time));
+	if (device->flags & WGDEVICE_HAS_KEEPALIVE_TIMEOUT)
+		fprintf(out, "KeepaliveTimeout = %s\n", u16_range_to_string(device->keepalive_timeout));
+	if (device->flags & WGDEVICE_HAS_MAX_HANDSHAKE_ATTEMPTS)
+		fprintf(out, "MaxHandshakeAttempts = %s\n", u16_range_to_string(device->max_handshake_attempts));
+	if (device->flags & WGDEVICE_HAS_RANDOM_TRAILERS)
+		fprintf(out, "RandomTrailers = %s\n", device->random_trailers ? "on" : "off");
+	if (device->flags & WGDEVICE_HAS_DISABLE_COOKIES)
+		fprintf(out, "DisableCookies = %s\n", device->disable_cookies ? "on" : "off");
 
 	fprintf(out, "\n");
 	for_each_wgpeer(device, peer) {
@@ -112,8 +132,8 @@ int showconf_main(int argc, const char *argv[])
 		if (peer->endpoint.addr.sa_family == AF_INET || peer->endpoint.addr.sa_family == AF_INET6)
 			fprintf(out, "Endpoint = (hidden)\n");
 
-		if (peer->persistent_keepalive_interval)
-			fprintf(out, "PersistentKeepalive = %u\n", peer->persistent_keepalive_interval);
+		if (!u16_range_is_zero(peer->persistent_keepalive_interval))
+			fprintf(out, "PersistentKeepalive = %s\n", u16_range_to_string(peer->persistent_keepalive_interval));
 
 		if (peer->next_peer)
 			fprintf(out, "\n");
