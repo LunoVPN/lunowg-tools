@@ -86,9 +86,9 @@ auto_su() {
 
 add_if() {
 	local ret
-	if ! cmd ip link add "$INTERFACE" type lunovpn; then
+	if ! cmd ip link add "$INTERFACE" type lunoguard; then
 		ret=$?
-		[[ -e /sys/module/lunovpn ]] || ! command -v "${WG_QUICK_USERSPACE_IMPLEMENTATION:-lunovpn-go}" >/dev/null && exit $ret
+		[[ -e /sys/module/lunoguard ]] || ! command -v "${WG_QUICK_USERSPACE_IMPLEMENTATION:-lunovpn-go}" >/dev/null && exit $ret
 		echo "[!] Missing WireGuard (LunoVPN) kernel module. Falling back to slow userspace implementation." >&2
 		cmd "${WG_QUICK_USERSPACE_IMPLEMENTATION:-lunovpn-go}" "$INTERFACE"
 	fi
