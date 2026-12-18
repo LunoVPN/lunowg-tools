@@ -18,12 +18,13 @@ ExecStop=/usr/bin/lwg-quick down %i
 ExecReload=/bin/bash -c 'exec /usr/bin/lwg syncconf %i <(exec /usr/bin/lwg-quick strip %i)'
 Environment=WG_ENDPOINT_RESOLUTION_RETRIES=infinity
 
-ProtectSystem=full
+# lwg-quick configures links, addresses, routes and firewall rules through
+# netlink, and writes /etc/resolv.conf through resolvconf when DNS is set. The
+# userspace fallback needs /dev/net/tun.
+ProtectSystem=yes
 PrivateTmp=yes
-CapabilityBoundingSet=CAP_SYSLOG CAP_IPC_LOCK
-AmbientCapabilities=CAP_IPC_LOCK
+CapabilityBoundingSet=CAP_NET_ADMIN
 ProtectHome=read-only
-PrivateDevices=yes
 NoNewPrivileges=yes
 
 [Install]
